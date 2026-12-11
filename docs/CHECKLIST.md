@@ -36,13 +36,13 @@
   - [x] `GET /health`
   - [x] `POST /register` (Bearer 認証 + KV TTL 保存)
   - [x] `GET /peer` (Bearer 認証 + 公開鍵検索)
-- [ ] `p2piiu` HTTPS シグナリングクライアント (`src/signaling.rs`, `ureq` + `rustls` + `ring` + `webpki-roots`) の実装
-- [ ] 設定ファイルパーサー (`src/config.rs`) およびサンプル設定 (`p2piiu.example.toml`) の作成
-- [ ] WireGuard 鍵管理 (`src/crypto.rs`) と `wg-config` サブコマンドの実装
-- [ ] メインデーモンループ (`src/daemon.rs`) の実装
-  - [ ] 起動時 STUN ➔ シグナリング登録・相手取得 ➔ UDP ホールパンチング
-  - [ ] `poll(2)` による UDP ソケットと `/dev/tun0` の多重待機
-  - [ ] `boringtun::noise::Tunn` による暗号化・復号・AllowedIPs 検証・キューフラッシュ・250ms タイマー駆動
-  - [ ] 定期的な STUN 再取得・シグナリング更新・エンドポイントローミング対応
-- [ ] ホスト品質チェック (`cargo fmt --check`, `cargo clippy`, `cargo test`) と `powerpc-unknown-netbsd` クロスビルド最終確認
-- [ ] Wii U 実機転送・NetBSD `tun0` 設定・Cloudflare Workers デプロイ手順を README に整備
+- [x] `p2piiu` HTTPS シグナリングクライアント (`src/signaling.rs`, `ureq` + `rustls` + `ring` + `webpki-roots`) の実装
+- [x] 設定ファイルパーサー (`src/config.rs`) およびサンプル設定 (`p2piiu.example.toml`) の作成
+- [x] WireGuard 鍵管理 (`src/crypto.rs`) と `wg-config` サブコマンドの実装
+- [x] メインデーモンループ (`src/daemon.rs`) の実装
+  - [x] 起動時 STUN ➔ シグナリング登録・相手取得 ➔ UDP ホールパンチング
+  - [x] `poll(2)` による UDP ソケットと `/dev/tun0` の多重待機
+  - [x] `boringtun::noise::Tunn` による暗号化・復号・AllowedIPs 検証・キューフラッシュ・250ms タイマー駆動
+  - [x] 定期的な STUN 再取得・シグナリング更新・エンドポイントローミング対応
+- [x] ホスト品質チェック (`cargo fmt --check`, `cargo clippy`, `cargo test`) と `powerpc-unknown-netbsd` クロスビルド最終確認
+- [x] Wii U 実機転送・NetBSD `tun0` 設定・Cloudflare Workers デプロイ手順を README に整備
