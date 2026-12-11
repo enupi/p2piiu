@@ -32,10 +32,10 @@
 - [x] `p2piiu stun` / `p2piiu keygen` サブコマンド実装
 
 ## Phase 4: シグナリング（Cloudflare Workers + KV）とデーモン統合
-- [ ] Cloudflare Workers シグナリング API (`worker/src/index.ts`, `worker/wrangler.toml`, `worker/package.json`) の実装
-  - [ ] `GET /health`
-  - [ ] `POST /register` (Bearer 認証 + KV TTL 保存)
-  - [ ] `GET /peer` (Bearer 認証 + 公開鍵検索)
+- [x] Cloudflare Workers シグナリング API (`worker/src/index.ts`, `worker/wrangler.toml`, `worker/package.json`) の実装
+  - [x] `GET /health`
+  - [x] `POST /register` (Bearer 認証 + KV TTL 保存)
+  - [x] `GET /peer` (Bearer 認証 + 公開鍵検索)
 - [ ] `p2piiu` HTTPS シグナリングクライアント (`src/signaling.rs`, `ureq` + `rustls` + `ring` + `webpki-roots`) の実装
 - [ ] 設定ファイルパーサー (`src/config.rs`) およびサンプル設定 (`p2piiu.example.toml`) の作成
 - [ ] WireGuard 鍵管理 (`src/crypto.rs`) と `wg-config` サブコマンドの実装

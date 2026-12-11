@@ -1,0 +1,16 @@
+name = "p2piiu-signaling"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+
+# Create a KV namespace first:
+#   npx wrangler kv namespace create PEERS
+# Then replace the placeholder `id` below with the generated KV namespace ID,
+# and set the shared bearer secret:
+#   npx wrangler secret put SECRET_TOKEN
+[[kv_namespaces]]
+binding = "PEERS"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+[vars]
+# Peer entry expiration in seconds (minimum 60s on Cloudflare KV)
+PEER_TTL_SECONDS = "300"
