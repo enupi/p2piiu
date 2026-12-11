@@ -1,0 +1,36 @@
+[package]
+name = "p2piiu"
+version = "0.1.0"
+edition = "2024"
+description = "Pure-Rust P2P WireGuard VPN + NAT traversal daemon for Wii U running NetBSD (evbppc)"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+base64 = "0.22"
+boringtun = "0.7"
+libc = "0.2"
+rand_core = { version = "0.6", features = ["getrandom"] }
+
+# Upstream boringtun 0.7.1 assumes CLOCK_BOOTTIME on NetBSD; patch it to CLOCK_MONOTONIC.
+[patch.crates-io]
+boringtun = { path = "patches/boringtun" }
+
+# Fast development builds:
+# - Keep our crate fast to recompile (opt-level = 0, line-tables-only debuginfo).
+# - Optimize dependencies (boringtun / ring / x25519-dalek) once for good runtime crypto speed
+#   even in dev builds, without running release builds.
+[profile.dev]
+opt-level = 0
+debug = "line-tables-only"
+incremental = true
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

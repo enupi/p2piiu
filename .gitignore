@@ -1,0 +1,25 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# NetBSD cross-compile sysroot & downloaded sets
+/.sysroot/
+
+# Local config / secrets (never commit private keys or auth tokens)
+p2piiu.toml
+p2piiu.local.toml
+*.key
+.env
+.env.*
+
+# Cloudflare Workers
+/worker/node_modules/
+/worker/.wrangler/
+/worker/dist/
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

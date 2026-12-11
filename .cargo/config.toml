@@ -1,0 +1,14 @@
+# Cargo configuration for p2piiu
+#
+# For cross-compiling to Wii U (powerpc-unknown-netbsd), run:
+#   powershell -ExecutionPolicy Bypass -File scripts/build-wiiu.ps1
+#
+# That script dynamically resolves the absolute NetBSD sysroot path so both
+# rustc and C build scripts (ring) find .sysroot/netbsd-11.1-evbppc cleanly.
+
+[net]
+git-fetch-with-cli = true
+
+[target.x86_64-pc-windows-msvc]
+# Use LLVM lld-link when available for faster incremental host linking.
+linker = "C:/Program Files/LLVM/bin/lld-link.exe"

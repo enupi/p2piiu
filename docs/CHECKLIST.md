@@ -1,0 +1,48 @@
+# p2piiu 実装チェックリスト
+
+各フェーズの完了ごとにチェック（`- [ ]` → `- [x]`）を更新する。
+
+## Phase 0: プロジェクト基盤・ドキュメント整備
+- [x] 仕様書・設計書 ([`docs/SPECIFICATION.md`](SPECIFICATION.md)) の作成
+- [x] 実装チェックリスト ([`docs/CHECKLIST.md`](CHECKLIST.md)) の作成
+- [x] `.gitignore` の作成
+- [x] `Cargo.toml` および高速ビルドプロファイル設定の作成
+- [x] `.cargo/config.toml` の作成
+
+## Phase 1: クロスコンパイル環境の構築（優先）
+- [x] Rust `nightly` ツールチェーンと `rust-src` / `clippy` / `rustfmt` の導入
+- [x] NetBSD 11.1 `evbppc` sysroot 構築スクリプト (`scripts/setup-netbsd-sysroot.py` / `.ps1`) の実装と実行
+- [x] `boringtun` 0.7.1 の NetBSD `CLOCK_MONOTONIC` パッチ (`patches/boringtun`) と `powerpc-unknown-netbsd` クロスコンパイル・リンク成功確認
+- [x] 生成されたバイナリを `llvm-readelf` で検証（ELF32 MSB PowerPC, `/libexec/ld.elf_so`, `.note.netbsd.ident`, 依存は `libc.so.12` / `libpthread.so.1` / `libgcc_s.so.1` のみ）
+- [x] ビルド＋品質チェックスクリプト (`scripts/build-wiiu.ps1`) の整備
+
+## Phase 2: NetBSD `tun(4)` デバイスの読み書き実装
+- [ ] NetBSD 11.1 ヘッダ (`<net/if_tun.h>`) から `TUNSIFHEAD` / `TUNGIFHEAD` / `TUNSLMODE` / `FIONBIO` の正確な ioctl 定義を確認・実装
+- [ ] `/dev/tun0` オープン・`TUNSIFHEAD`（4 バイト AF ヘッダ）および Raw モード対応のラッパー (`src/tun/netbsd.rs`) 実装
+- [ ] IPv4 / IPv6 パケットバージョン判定およびヘッダ付与・除去処理と単体テスト
+- [ ] 非 NetBSD ホスト向けスタブ (`src/tun/stub.rs`) の実装
+- [ ] `powerpc-unknown-netbsd` クロスビルドおよびホスト品質チェック通過確認
+
+## Phase 3: STUN クライアントとホールパンチングの実装
+- [ ] RFC 5389 STUN Binding Request (20 バイト) 生成・送信処理 (`src/stun.rs`)
+- [ ] `XOR-MAPPED-ADDRESS` (IPv4/IPv6) および `MAPPED-ADDRESS` レスポンスパーサー実装
+- [ ] 複数 STUN サーバーへのフォールバック問い合わせ実装
+- [ ] 同一 `UdpSocket` を用いた UDP ホールパンチング（ダミーパケット送信）実装
+- [ ] STUN パケットエンコード/デコードの網羅的単体テスト
+- [ ] `p2piiu stun` サブコマンド実装
+
+## Phase 4: シグナリング（Cloudflare Workers + KV）とデーモン統合
+- [ ] Cloudflare Workers シグナリング API (`worker/src/index.ts`, `worker/wrangler.toml`, `worker/package.json`) の実装
+  - [ ] `GET /health`
+  - [ ] `POST /register` (Bearer 認証 + KV TTL 保存)
+  - [ ] `GET /peer` (Bearer 認証 + 公開鍵検索)
+- [ ] `p2piiu` HTTPS シグナリングクライアント (`src/signaling.rs`, `ureq` + `rustls` + `ring` + `webpki-roots`) の実装
+- [ ] 設定ファイルパーサー (`src/config.rs`) およびサンプル設定 (`p2piiu.example.toml`) の作成
+- [ ] WireGuard 鍵管理 (`src/crypto.rs`) と `keygen` / `wg-config` サブコマンドの実装
+- [ ] メインデーモンループ (`src/daemon.rs`) の実装
+  - [ ] 起動時 STUN ➔ シグナリング登録・相手取得 ➔ UDP ホールパンチング
+  - [ ] `poll(2)` による UDP ソケットと `/dev/tun0` の多重待機
+  - [ ] `boringtun::noise::Tunn` による暗号化・復号・AllowedIPs 検証・キューフラッシュ・250ms タイマー駆動
+  - [ ] 定期的な STUN 再取得・シグナリング更新・エンドポイントローミング対応
+- [ ] ホスト品質チェック (`cargo fmt --check`, `cargo clippy`, `cargo test`) と `powerpc-unknown-netbsd` クロスビルド最終確認
+- [ ] Wii U 実機転送・NetBSD `tun0` 設定・Cloudflare Workers デプロイ手順を README に整備
