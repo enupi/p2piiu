@@ -1,70 +1,133 @@
 #[allow(dead_code)]
+mod crypto;
+#[allow(dead_code)]
+mod stun;
+#[allow(dead_code)]
 mod tun;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD as BASE64;
-use boringtun::noise::{Tunn, TunnResult};
-use boringtun::x25519::{PublicKey, StaticSecret};
-use rand_core::OsRng;
+use std::env;
+use std::net::UdpSocket;
+use std::process::ExitCode;
+use std::time::Duration;
 
-fn main() {
-    println!(
-        "p2piiu v{} (arch={}, os={}, endian={})",
-        env!("CARGO_PKG_VERSION"),
-        std::env::consts::ARCH,
-        std::env::consts::OS,
-        if cfg!(target_endian = "big") {
-            "big"
-        } else {
-            "little"
-        },
-    );
-
-    // Phase 1/2 smoke test: verify boringtun + ring + x25519-dalek + OS randomness work cleanly.
-    let alice_secret = StaticSecret::random_from_rng(OsRng);
-    let alice_public = PublicKey::from(&alice_secret);
-
-    let bob_secret = StaticSecret::random_from_rng(OsRng);
-    let bob_public = PublicKey::from(&bob_secret);
-
-    println!("Generated ephemeral WireGuard keypair:");
-    println!("  Alice public: {}", BASE64.encode(alice_public.as_bytes()));
-    println!("  Bob   public: {}", BASE64.encode(bob_public.as_bytes()));
-
-    let mut alice = Tunn::new(alice_secret, bob_public, None, Some(25), 1, None);
-    let mut bob = Tunn::new(bob_secret, alice_public, None, Some(25), 2, None);
-
-    let mut buf_a = [0u8; 2048];
-    let mut buf_b = [0u8; 2048];
-
-    // Minimal valid IPv4 header (20 bytes) to trigger a WireGuard Noise handshake initiation.
-    let mut dummy_ipv4 = [0u8; 20];
-    dummy_ipv4[0] = 0x45; // IPv4, IHL=5
-    dummy_ipv4[3] = 20; // Total length = 20
-    dummy_ipv4[8] = 64; // TTL
-    dummy_ipv4[9] = 17; // UDP
-    dummy_ipv4[12..16].copy_from_slice(&[10, 0, 0, 2]);
-    dummy_ipv4[16..20].copy_from_slice(&[10, 0, 0, 1]);
-
-    let init_len = match alice.encapsulate(&dummy_ipv4, &mut buf_a) {
-        TunnResult::WriteToNetwork(pkt) => pkt.len(),
-        other => panic!("unexpected encapsulate result: {other:?}"),
-    };
-
-    let resp_len = match bob.decapsulate(None, &buf_a[..init_len], &mut buf_b) {
-        TunnResult::WriteToNetwork(pkt) => pkt.len(),
-        other => panic!("unexpected bob decapsulate result: {other:?}"),
-    };
-
-    match alice.decapsulate(None, &buf_b[..resp_len], &mut buf_a) {
-        TunnResult::WriteToNetwork(keepalive) => {
-            println!(
-                "boringtun handshake self-test PASSED (init={}B, resp={}B, confirm={}B)",
-                init_len,
-                resp_len,
-                keepalive.len()
-            );
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    match run_cli(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            ExitCode::FAILURE
         }
-        other => panic!("unexpected alice handshake confirm result: {other:?}"),
     }
+}
+
+fn run_cli(args: &[String]) -> Result<(), String> {
+    let cmd = args.first().map(String::as_str).unwrap_or("help");
+    match cmd {
+        "keygen" => {
+            let (private_b64, public_b64) = crypto::generate_keypair_base64();
+            println!("PrivateKey = {private_b64}");
+            println!("PublicKey  = {public_b64}");
+            Ok(())
+        }
+        "stun" => cmd_stun(&args[1..]),
+        "version" | "--version" | "-V" => {
+            println!(
+                "p2piiu {} (arch={}, os={}, endian={})",
+                env!("CARGO_PKG_VERSION"),
+                env::consts::ARCH,
+                env::consts::OS,
+                if cfg!(target_endian = "big") {
+                    "big"
+                } else {
+                    "little"
+                }
+            );
+            Ok(())
+        }
+        "help" | "--help" | "-h" => {
+            print_usage();
+            Ok(())
+        }
+        other => Err(format!(
+            "unknown command '{other}'. Run `p2piiu help` for usage."
+        )),
+    }
+}
+
+fn cmd_stun(args: &[String]) -> Result<(), String> {
+    let mut server: Option<String> = None;
+    let mut bind_addr = "0.0.0.0:0".to_owned();
+    let mut timeout_ms: u64 = 2000;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--server" | "-s" => {
+                i += 1;
+                server = Some(
+                    args.get(i)
+                        .ok_or_else(|| "--server requires <host:port>".to_owned())?
+                        .clone(),
+                );
+            }
+            "--bind" | "-b" => {
+                i += 1;
+                bind_addr = args
+                    .get(i)
+                    .ok_or_else(|| "--bind requires <ip:port>".to_owned())?
+                    .clone();
+            }
+            "--timeout-ms" => {
+                i += 1;
+                let raw = args
+                    .get(i)
+                    .ok_or_else(|| "--timeout-ms requires milliseconds".to_owned())?;
+                timeout_ms = raw
+                    .parse()
+                    .map_err(|e| format!("invalid --timeout-ms '{raw}': {e}"))?;
+            }
+            other => return Err(format!("unknown option for `stun`: '{other}'")),
+        }
+        i += 1;
+    }
+
+    let socket = UdpSocket::bind(&bind_addr)
+        .map_err(|e| format!("failed to bind UDP socket on {bind_addr}: {e}"))?;
+    let local = socket
+        .local_addr()
+        .map_err(|e| format!("failed to query local socket addr: {e}"))?;
+    let timeout = Duration::from_millis(timeout_ms);
+
+    let (external, used_server) = if let Some(s) = server {
+        let addr = stun::query_stun_server(&socket, &s, timeout)
+            .map_err(|e| format!("STUN query failed ({s}): {e}"))?;
+        (addr, s)
+    } else {
+        stun::discover_external_addr(&socket, stun::DEFAULT_STUN_SERVERS, timeout)
+            .map_err(|e| format!("all STUN servers failed: {e}"))?
+    };
+
+    println!("Local    : {local}");
+    println!("External : {external}");
+    println!("Server   : {used_server}");
+    Ok(())
+}
+
+fn print_usage() {
+    println!(
+        "\
+p2piiu {} - Pure-Rust P2P WireGuard VPN + NAT traversal daemon for Wii U (NetBSD)
+
+USAGE:
+  p2piiu <COMMAND> [OPTIONS]
+
+COMMANDS:
+  keygen                                Generate a WireGuard X25519 keypair (Base64)
+  stun [--server <host:port>] [--bind <ip:port>] [--timeout-ms <ms>]
+                                        Discover external IP:Port via RFC 5389 STUN
+  version                               Print version and target architecture info
+  help                                  Show this help message",
+        env!("CARGO_PKG_VERSION")
+    );
 }

@@ -24,12 +24,12 @@
 - [x] `powerpc-unknown-netbsd` クロスビルドおよびホスト品質チェック通過確認
 
 ## Phase 3: STUN クライアントとホールパンチングの実装
-- [ ] RFC 5389 STUN Binding Request (20 バイト) 生成・送信処理 (`src/stun.rs`)
-- [ ] `XOR-MAPPED-ADDRESS` (IPv4/IPv6) および `MAPPED-ADDRESS` レスポンスパーサー実装
-- [ ] 複数 STUN サーバーへのフォールバック問い合わせ実装
-- [ ] 同一 `UdpSocket` を用いた UDP ホールパンチング（ダミーパケット送信）実装
-- [ ] STUN パケットエンコード/デコードの網羅的単体テスト
-- [ ] `p2piiu stun` サブコマンド実装
+- [x] RFC 5389 STUN Binding Request (20 バイト) 生成・送信処理 (`src/stun.rs`)
+- [x] `XOR-MAPPED-ADDRESS` (IPv4/IPv6) および `MAPPED-ADDRESS` レスポンスパーサー実装
+- [x] 複数 STUN サーバーへのフォールバック問い合わせ実装
+- [x] 同一 `UdpSocket` を用いた UDP ホールパンチング（ダミーパケット送信）実装
+- [x] STUN パケットエンコード/デコードの網羅的単体テストおよび実サーバー (`stun.l.google.com:19302`) 疎通確認
+- [x] `p2piiu stun` / `p2piiu keygen` サブコマンド実装
 
 ## Phase 4: シグナリング（Cloudflare Workers + KV）とデーモン統合
 - [ ] Cloudflare Workers シグナリング API (`worker/src/index.ts`, `worker/wrangler.toml`, `worker/package.json`) の実装
@@ -38,7 +38,7 @@
   - [ ] `GET /peer` (Bearer 認証 + 公開鍵検索)
 - [ ] `p2piiu` HTTPS シグナリングクライアント (`src/signaling.rs`, `ureq` + `rustls` + `ring` + `webpki-roots`) の実装
 - [ ] 設定ファイルパーサー (`src/config.rs`) およびサンプル設定 (`p2piiu.example.toml`) の作成
-- [ ] WireGuard 鍵管理 (`src/crypto.rs`) と `keygen` / `wg-config` サブコマンドの実装
+- [ ] WireGuard 鍵管理 (`src/crypto.rs`) と `wg-config` サブコマンドの実装
 - [ ] メインデーモンループ (`src/daemon.rs`) の実装
   - [ ] 起動時 STUN ➔ シグナリング登録・相手取得 ➔ UDP ホールパンチング
   - [ ] `poll(2)` による UDP ソケットと `/dev/tun0` の多重待機
