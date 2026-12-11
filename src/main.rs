@@ -79,7 +79,9 @@ fn cmd_self_test() -> Result<(), String> {
         }
     );
 
-    // 1. boringtun Noise handshake + ChaCha20-Poly1305 AEAD data roundtrip + timers
+    // 1. boringtun Noise handshake + ChaCha20-Poly1305 AEAD data roundtrip + cross-endian vector
+    crypto::verify_cross_endian_wireguard_vector()?;
+
     let alice_secret = StaticSecret::random_from_rng(OsRng);
     let alice_public = PublicKey::from(&alice_secret);
     let bob_secret = StaticSecret::random_from_rng(OsRng);
@@ -132,7 +134,7 @@ fn cmd_self_test() -> Result<(), String> {
     }
     let _ = alice.update_timers(&mut buf_a);
     println!(
-        "[PASS] 1/3 boringtun Noise + ChaCha20-Poly1305 AEAD + CLOCK_MONOTONIC timers (enc={}B -> dec={}B)",
+        "[PASS] 1/3 boringtun Noise + cross-endian LE->BE vector + ChaCha20-Poly1305 AEAD (enc={}B -> dec={}B)",
         enc_len,
         test_ip.len()
     );

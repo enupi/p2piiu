@@ -30,6 +30,7 @@ const STUN_PENDING_TIMEOUT: Duration = Duration::from_secs(3);
 const SIGNALING_HTTP_TIMEOUT: Duration = Duration::from_secs(5);
 const HOLE_PUNCH_INTERVAL: Duration = Duration::from_millis(40);
 const PEER_INACTIVE_REPUNCH: Duration = Duration::from_secs(30);
+const WG_ERR_LOG_INTERVAL: Duration = Duration::from_secs(2);
 
 static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
 
@@ -155,6 +156,8 @@ pub fn run(config: Config) -> Result<(), String> {
         external_addr: &mut external_addr,
         peer_endpoint,
         punch_count,
+        last_wg_err_log: None,
+        logged_first_tunnel_rx: false,
     };
 
     run_event_loop(state, &mut dst_buf)
@@ -169,6 +172,8 @@ struct LoopState<'a> {
     external_addr: &'a mut Option<SocketAddr>,
     peer_endpoint: Option<SocketAddr>,
     punch_count: usize,
+    last_wg_err_log: Option<Instant>,
+    logged_first_tunnel_rx: bool,
 }
 
 #[cfg(target_os = "netbsd")]
@@ -362,14 +367,30 @@ fn handle_inbound_wg(
         .decapsulate(Some(src_addr.ip()), datagram, dst_buf)
     {
         TunnResult::Done => {}
-        TunnResult::Err(_) => {
-            // Silently ignore invalid/unauthenticated datagrams (e.g. hole-punch probes).
+        TunnResult::Err(err) => {
+            let should_log = state
+                .last_wg_err_log
+                .map(|t| t.elapsed() >= WG_ERR_LOG_INTERVAL)
+                .unwrap_or(true);
+            if should_log {
+                state.last_wg_err_log = Some(Instant::now());
+                let pkt_type = datagram.first().copied().unwrap_or(0);
+                eprintln!(
+                    "[wg] Rejected UDP datagram from {src_addr} ({}B, first_byte={pkt_type}): {err:?}",
+                    datagram.len()
+                );
+            }
         }
         TunnResult::WriteToNetwork(reply) => {
             update_peer_endpoint(&mut state.peer_endpoint, src_addr);
             *last_peer_rx = Some(Instant::now());
+            let reply_len = reply.len();
             if let Err(err) = state.udp.send_to(reply, src_addr) {
                 eprintln!("[udp] failed to send WireGuard reply to {src_addr}: {err}");
+            } else if reply_len == 92 {
+                println!("[wg] Sent WireGuard handshake response (92B) to {src_addr}");
+            } else if reply_len == 64 {
+                println!("[wg] Sent WireGuard cookie reply (64B) to {src_addr}");
             }
 
             // Flush any plaintext IP packets queued while waiting for the handshake to finish.
@@ -389,6 +410,10 @@ fn handle_inbound_wg(
                 eprintln!("[wg] Dropped IPv4 packet from disallowed source {inner_src}");
                 return;
             }
+            if !state.logged_first_tunnel_rx {
+                state.logged_first_tunnel_rx = true;
+                println!("[wg] Tunnel data active (received IPv4 packet from {inner_src})");
+            }
             if let Err(err) = state.tun.write_packet(ip_pkt) {
                 eprintln!("[tun] write IPv4 packet failed: {err}");
             }
@@ -399,6 +424,10 @@ fn handle_inbound_wg(
             if !state.config.is_allowed_v6(inner_src) {
                 eprintln!("[wg] Dropped IPv6 packet from disallowed source {inner_src}");
                 return;
+            }
+            if !state.logged_first_tunnel_rx {
+                state.logged_first_tunnel_rx = true;
+                println!("[wg] Tunnel data active (received IPv6 packet from {inner_src})");
             }
             if let Err(err) = state.tun.write_packet(ip_pkt) {
                 eprintln!("[tun] write IPv6 packet failed: {err}");
