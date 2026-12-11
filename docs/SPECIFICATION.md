@@ -75,6 +75,7 @@ COMMANDS:
   stun [--server <host:port>] [--bind <ip:port>]
                                 STUN 問い合わせを実行し、外側 IP:Port を表示
   wg-config [--config <path>]   外出先 PC の通常 WireGuard クライアント用設定テンプレートを出力
+  self-test                     boringtun AEAD・HTTPS (rustls/ring)・STUN の実機自己診断を実行
   version                       バージョン・ターゲットアーキテクチャ情報を表示
   help                          ヘルプを表示
 ```

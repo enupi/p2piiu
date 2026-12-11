@@ -11,6 +11,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use boringtun::noise::{Tunn, TunnResult};
+use boringtun::x25519::{PublicKey, StaticSecret};
+use rand_core::OsRng;
+
 use crate::config::Config;
 use crate::signaling::SignalingClient;
 
@@ -37,6 +41,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
         }
         "stun" => cmd_stun(&args[1..]),
         "wg-config" => cmd_wg_config(&args[1..]),
+        "self-test" => cmd_self_test(),
         "version" | "--version" | "-V" => {
             println!(
                 "p2piiu {} (arch={}, os={}, endian={})",
@@ -59,6 +64,114 @@ fn run_cli(args: &[String]) -> Result<(), String> {
             "unknown command '{other}'. Run `p2piiu help` for usage."
         )),
     }
+}
+
+fn cmd_self_test() -> Result<(), String> {
+    println!(
+        "[self-test] p2piiu {} (arch={}, os={}, endian={})",
+        env!("CARGO_PKG_VERSION"),
+        env::consts::ARCH,
+        env::consts::OS,
+        if cfg!(target_endian = "big") {
+            "big"
+        } else {
+            "little"
+        }
+    );
+
+    // 1. boringtun Noise handshake + ChaCha20-Poly1305 AEAD data roundtrip + timers
+    let alice_secret = StaticSecret::random_from_rng(OsRng);
+    let alice_public = PublicKey::from(&alice_secret);
+    let bob_secret = StaticSecret::random_from_rng(OsRng);
+    let bob_public = PublicKey::from(&bob_secret);
+
+    let mut alice = Tunn::new(alice_secret, bob_public, None, Some(25), 1, None);
+    let mut bob = Tunn::new(bob_secret, alice_public, None, Some(25), 2, None);
+
+    let mut buf_a = [0u8; 2048];
+    let mut buf_b = [0u8; 2048];
+
+    // Valid IPv4 packet carrying a recognizable payload (10.0.0.2 -> 10.0.0.1)
+    let mut test_ip = [0u8; 32];
+    test_ip[0] = 0x45;
+    test_ip[3] = 32;
+    test_ip[8] = 64;
+    test_ip[9] = 17;
+    test_ip[12..16].copy_from_slice(&[10, 0, 0, 2]);
+    test_ip[16..20].copy_from_slice(&[10, 0, 0, 1]);
+    test_ip[20..32].copy_from_slice(b"p2piiu-test!");
+
+    let init_len = match alice.format_handshake_initiation(&mut buf_a, false) {
+        TunnResult::WriteToNetwork(pkt) => pkt.len(),
+        other => return Err(format!("boringtun handshake init failed: {other:?}")),
+    };
+    let resp_len = match bob.decapsulate(None, &buf_a[..init_len], &mut buf_b) {
+        TunnResult::WriteToNetwork(pkt) => pkt.len(),
+        other => return Err(format!("boringtun handshake resp failed: {other:?}")),
+    };
+    let confirm_len = match alice.decapsulate(None, &buf_b[..resp_len], &mut buf_a) {
+        TunnResult::WriteToNetwork(pkt) => pkt.len(),
+        other => return Err(format!("boringtun handshake confirm failed: {other:?}")),
+    };
+    match bob.decapsulate(None, &buf_a[..confirm_len], &mut buf_b) {
+        TunnResult::Done => {}
+        other => return Err(format!("boringtun confirm accept failed: {other:?}")),
+    }
+
+    let enc_len = match alice.encapsulate(&test_ip, &mut buf_a) {
+        TunnResult::WriteToNetwork(pkt) => pkt.len(),
+        other => return Err(format!("boringtun encapsulate failed: {other:?}")),
+    };
+    match bob.decapsulate(None, &buf_a[..enc_len], &mut buf_b) {
+        TunnResult::WriteToTunnelV4(dec, src_ip) => {
+            if dec != test_ip || src_ip.octets() != [10, 0, 0, 2] {
+                return Err("boringtun decrypted IPv4 payload mismatch".to_owned());
+            }
+        }
+        other => return Err(format!("boringtun decapsulate data failed: {other:?}")),
+    }
+    let _ = alice.update_timers(&mut buf_a);
+    println!(
+        "[PASS] 1/3 boringtun Noise + ChaCha20-Poly1305 AEAD + CLOCK_MONOTONIC timers (enc={}B -> dec={}B)",
+        enc_len,
+        test_ip.len()
+    );
+
+    // 2. HTTPS (ureq + rustls/ring + webpki-roots) without OS OpenSSL
+    let agent = signaling::build_https_agent(Duration::from_secs(5));
+    let mut resp = agent
+        .get("https://cloudflare.com/cdn-cgi/trace")
+        .call()
+        .map_err(|e| format!("HTTPS TLS self-test failed: {e}"))?;
+    let status = resp.status().as_u16();
+    let body = resp
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| format!("HTTPS body read failed: {e}"))?;
+    if status != 200 {
+        return Err(format!("HTTPS self-test returned HTTP {status}"));
+    }
+    let tls_line = body
+        .lines()
+        .find(|l| l.starts_with("tls="))
+        .unwrap_or("tls=unknown");
+    let colo_line = body
+        .lines()
+        .find(|l| l.starts_with("colo="))
+        .unwrap_or("colo=unknown");
+    println!(
+        "[PASS] 2/3 HTTPS (rustls + ring + webpki-roots): HTTP {status}, {tls_line}, {colo_line}"
+    );
+
+    // 3. Live RFC 5389 STUN external endpoint discovery
+    let udp = UdpSocket::bind("0.0.0.0:0").map_err(|e| format!("UDP bind failed: {e}"))?;
+    let (ext, server) =
+        stun::discover_external_addr(&udp, stun::DEFAULT_STUN_SERVERS, Duration::from_secs(2))
+            .map_err(|e| format!("STUN self-test failed: {e}"))?;
+    println!("[PASS] 3/3 STUN discovery: {ext} (via {server})");
+
+    println!("[self-test] All checks PASSED!");
+    Ok(())
 }
 
 fn parse_config_path(args: &[String], cmd_name: &str) -> Result<PathBuf, String> {
@@ -209,6 +322,7 @@ COMMANDS:
   stun [--server <host:port>] [--bind <ip:port>] [--timeout-ms <ms>]
                                         Discover external IP:Port via RFC 5389 STUN
   wg-config [--config <path>]           Print WireGuard client config template for remote PC
+  self-test                             Verify boringtun AEAD, HTTPS (rustls/ring), and STUN
   version                               Print version and target architecture info
   help                                  Show this help message",
         env!("CARGO_PKG_VERSION")

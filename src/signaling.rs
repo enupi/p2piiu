@@ -14,6 +14,28 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 static INSTALL_RUSTLS_PROVIDER: Once = Once::new();
 
+/// Builds a `ureq::Agent` configured with `rustls` (`ring` provider) and bundled `webpki-roots`.
+pub fn build_https_agent(timeout: Duration) -> Agent {
+    INSTALL_RUSTLS_PROVIDER.call_once(|| {
+        // Intentionally use `ring` (already compiled for boringtun and verified on 32-bit
+        // Big-Endian PowerPC) instead of `aws-lc-rs`.
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    });
+
+    let tls = TlsConfig::builder()
+        .provider(TlsProvider::Rustls)
+        .root_certs(RootCerts::WebPki)
+        .build();
+
+    Agent::config_builder()
+        .tls_config(tls)
+        .timeout_global(Some(timeout))
+        .http_status_as_error(false)
+        .build()
+        .into()
+}
+
 #[derive(Debug, Serialize)]
 struct RegisterRequest<'a> {
     public_key: &'a str,
@@ -37,26 +59,8 @@ pub struct SignalingClient {
 impl SignalingClient {
     /// Creates a new signaling client targeting `base_url` with Bearer authentication.
     pub fn new(base_url: String, token: String, timeout: Duration) -> Self {
-        INSTALL_RUSTLS_PROVIDER.call_once(|| {
-            // Intentionally use `ring` (already compiled for boringtun and verified on 32-bit
-            // Big-Endian PowerPC) instead of `aws-lc-rs`.
-            #[allow(deprecated)]
-            let _ = rustls::crypto::ring::default_provider().install_default();
-        });
-
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::Rustls)
-            .root_certs(RootCerts::WebPki)
-            .build();
-
-        let config = Agent::config_builder()
-            .tls_config(tls)
-            .timeout_global(Some(timeout))
-            .http_status_as_error(false)
-            .build();
-
         Self {
-            agent: config.into(),
+            agent: build_https_agent(timeout),
             base_url: base_url.trim_end_matches('/').to_owned(),
             token,
         }
