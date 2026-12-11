@@ -17,11 +17,11 @@
 - [x] ビルド＋品質チェックスクリプト (`scripts/build-wiiu.ps1`) の整備
 
 ## Phase 2: NetBSD `tun(4)` デバイスの読み書き実装
-- [ ] NetBSD 11.1 ヘッダ (`<net/if_tun.h>`) から `TUNSIFHEAD` / `TUNGIFHEAD` / `TUNSLMODE` / `FIONBIO` の正確な ioctl 定義を確認・実装
-- [ ] `/dev/tun0` オープン・`TUNSIFHEAD`（4 バイト AF ヘッダ）および Raw モード対応のラッパー (`src/tun/netbsd.rs`) 実装
-- [ ] IPv4 / IPv6 パケットバージョン判定およびヘッダ付与・除去処理と単体テスト
-- [ ] 非 NetBSD ホスト向けスタブ (`src/tun/stub.rs`) の実装
-- [ ] `powerpc-unknown-netbsd` クロスビルドおよびホスト品質チェック通過確認
+- [x] NetBSD 11.1 ヘッダ (`<net/if_tun.h>`) から `TUNSIFHEAD` / `TUNGIFHEAD` / `TUNSLMODE` / `FIONBIO` の正確な ioctl 定義を確認・実装
+- [x] `/dev/tun0` オープン・`TUNSIFHEAD`（4 バイト AF ヘッダ）および Raw モード対応のラッパー (`src/tun/netbsd.rs`) 実装
+- [x] IPv4 / IPv6 パケットバージョン判定およびヘッダ付与・除去処理と単体テスト
+- [x] 非 NetBSD ホスト向けスタブ (`src/tun/stub.rs`) の実装
+- [x] `powerpc-unknown-netbsd` クロスビルドおよびホスト品質チェック通過確認
 
 ## Phase 3: STUN クライアントとホールパンチングの実装
 - [ ] RFC 5389 STUN Binding Request (20 バイト) 生成・送信処理 (`src/stun.rs`)

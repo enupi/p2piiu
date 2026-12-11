@@ -1,3 +1,6 @@
+#[allow(dead_code)]
+mod tun;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use boringtun::noise::{Tunn, TunnResult};
@@ -17,7 +20,7 @@ fn main() {
         },
     );
 
-    // Phase 1 smoke test: verify boringtun + ring + x25519-dalek + OS randomness work cleanly.
+    // Phase 1/2 smoke test: verify boringtun + ring + x25519-dalek + OS randomness work cleanly.
     let alice_secret = StaticSecret::random_from_rng(OsRng);
     let alice_public = PublicKey::from(&alice_secret);
 
