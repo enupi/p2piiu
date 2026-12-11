@@ -50,6 +50,6 @@
 ## Phase 5: Wii U 実機検証
 - [x] `scp` による Wii U (`NetBSD 11.99.6 evbppc`) へのバイナリ転送および起動確認 (`p2piiu version`, `ldd`)
 - [x] `p2piiu self-test` サブコマンドの実装および Wii U 実機での全項目通過確認 (`boringtun` AEAD / `CLOCK_MONOTONIC`, `rustls`/`ring` TLSv1.3 HTTPS, RFC 5389 STUN)
-- [ ] Cloudflare Workers (`worker/`) の本番デプロイ（KV Namespace 作成 + `SECRET_TOKEN` 設定）
+- [x] Cloudflare Workers (`worker/`) の本番デプロイ（KV Namespace 作成 + `SECRET_TOKEN` 設定）
 - [ ] Wii U 実機での `sudo` による `/dev/tun0` 設定・`p2piiu run` 起動確認
 - [ ] 外部クライアント（WireGuard）からの P2P トンネル確立および `ssh Np@10.0.0.2` 接続確認
