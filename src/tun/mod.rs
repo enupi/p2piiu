@@ -70,6 +70,7 @@ pub fn ip_version(packet: &[u8]) -> Option<IpVersion> {
 }
 
 /// Builds the 4-byte big-endian NetBSD `TUNSIFHEAD` address family header for a raw IP packet.
+#[cfg_attr(not(target_os = "netbsd"), allow(dead_code))]
 pub fn af_header_for_packet(packet: &[u8]) -> io::Result<[u8; AF_HEADER_LEN]> {
     let af = match ip_version(packet) {
         Some(IpVersion::V4) => NETBSD_AF_INET,
@@ -85,6 +86,7 @@ pub fn af_header_for_packet(packet: &[u8]) -> io::Result<[u8; AF_HEADER_LEN]> {
 }
 
 /// Validates and strips a 4-byte big-endian NetBSD `TUNSIFHEAD` header from a read frame.
+#[allow(dead_code)]
 pub fn strip_af_header(frame: &[u8]) -> io::Result<(u32, &[u8])> {
     if frame.len() <= AF_HEADER_LEN {
         return Err(io::Error::new(

@@ -1,0 +1,44 @@
+# p2piiu example configuration for Wii U (NetBSD 11.99.6 evbppc)
+# Copy this file to `p2piiu.toml` and fill in your generated keys & Worker URL.
+
+[interface]
+# Generate with: p2piiu keygen
+private_key = "REPLACE_WITH_WIIU_BASE64_PRIVATE_KEY"
+# Local UDP port shared by STUN, UDP hole punching, and WireGuard
+listen_port = 51820
+# NetBSD tun(4) character device path
+tun_device = "/dev/tun0"
+# "ifhead" (4-byte AF header, supports IPv4 + IPv6, recommended) or "raw" (IPv4 only)
+tun_mode = "ifhead"
+# Tunnel IP address assigned to tun0 (used for display & wg-config generation)
+address = "10.0.0.2/24"
+mtu = 1420
+
+[peer]
+# Remote PC's WireGuard public key (Base64)
+public_key = "REPLACE_WITH_REMOTE_PC_BASE64_PUBLIC_KEY"
+# Optional pre-shared key (Base64)
+# preshared_key = ""
+# Allowed inner source IPs from the remote peer
+allowed_ips = ["10.0.0.1/32"]
+# Optional static endpoint (used as fallback or when signaling is disabled)
+# endpoint = "203.0.113.10:51820"
+# Keep NAT pinhole open (seconds)
+persistent_keepalive = 25
+
+[stun]
+servers = [
+  "stun.l.google.com:19302",
+  "stun1.l.google.com:19302",
+  "stun.cloudflare.com:3478",
+]
+timeout_ms = 2000
+refresh_interval_secs = 60
+
+[signaling]
+# Deployed Cloudflare Workers URL
+url = "https://p2piiu-signaling.your-subdomain.workers.dev"
+# Must match `wrangler secret put SECRET_TOKEN`
+token = "REPLACE_WITH_SHARED_SECRET_TOKEN"
+refresh_interval_secs = 30
+punch_packets = 5

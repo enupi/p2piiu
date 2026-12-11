@@ -43,6 +43,7 @@ pub type TransactionId = [u8; 12];
 #[derive(Debug, Clone, Copy)]
 pub struct PendingStunRequest {
     pub tx_id: TransactionId,
+    #[cfg_attr(not(target_os = "netbsd"), allow(dead_code))]
     pub sent_at: Instant,
 }
 
@@ -227,6 +228,7 @@ fn decode_address_attr(value: &[u8], xor_tx_id: Option<&TransactionId>) -> io::R
 /// Sends a single non-blocking STUN Binding Request on `socket` to the first resolved IPv4
 /// (or IPv6 if matching) address of `server`, returning a `PendingStunRequest` for matching
 /// responses inside the main event loop.
+#[cfg_attr(not(target_os = "netbsd"), allow(dead_code))]
 pub fn send_binding_request(
     socket: &UdpSocket,
     server: &str,
