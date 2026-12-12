@@ -53,7 +53,7 @@
 - [x] `p2piiu self-test` サブコマンドの実装および Wii U 実機での全項目通過確認 (`boringtun` AEAD / Little-Endian ➔ Big-Endian クロスエンディアン WireGuard テストベクタ / `CLOCK_MONOTONIC`, `rustls`/`ring` TLSv1.3 HTTPS, RFC 5389 STUN)
 - [x] Cloudflare Workers (`worker/`) の本番デプロイ（KV Namespace 作成 + `SECRET_TOKEN` 設定）
 - [x] Wii U 実機での `sudo` による `/dev/tun0` 設定・`p2piiu run` 起動確認
-- [x] 外部クライアント（WireGuard / iPhone 4G 回線）からの P2P トンネル確立および `ssh Np@10.0.0.2` 接続確認
+- [x] 外部クライアント（WireGuard / iPhone 4G 回線）からの P2P トンネル確立および `ssh <user>@10.0.0.2` 接続確認
 
 ## Phase 6: 運用・常駐化の改善
 - [x] 起動時の NetBSD `tun0` 自動設定・自動 `UP` (`auto_configure_tun`, `/sbin/ifconfig`・`/sbin/route`) の実装

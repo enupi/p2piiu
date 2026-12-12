@@ -9,6 +9,6 @@
 [net]
 git-fetch-with-cli = true
 
-[target.x86_64-pc-windows-msvc]
-# Use LLVM lld-link when available for faster incremental host linking.
-linker = "C:/Program Files/LLVM/bin/lld-link.exe"
+# Optional: uncomment to use LLVM lld-link on Windows for faster incremental host linking.
+# [target.x86_64-pc-windows-msvc]
+# linker = "C:/Program Files/LLVM/bin/lld-link.exe"

@@ -162,3 +162,10 @@ WireGuard トンネルを有効化したら、Wii U へ SSH 接続します:
 ```sh
 ssh <user>@10.0.0.2
 ```
+
+---
+
+## ライセンス
+
+`p2piiu` 本体は [MIT License](LICENSE-MIT) または [Apache License, Version 2.0](LICENSE-APACHE) のデュアルライセンスで提供されます。
+同梱のパッチ済み `boringtun` (`patches/boringtun`) は BSD-3-Clause ライセンスに従います。
