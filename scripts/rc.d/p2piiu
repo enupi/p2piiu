@@ -1,0 +1,47 @@
+#!/bin/sh
+#
+# NetBSD rc.d service script for p2piiu (Wii U P2P WireGuard VPN daemon)
+# Install to: /etc/rc.d/p2piiu (chmod 0755)
+# Enable in /etc/rc.conf:
+#   p2piiu=YES
+# Optional overrides in /etc/rc.conf:
+#   p2piiu_bin="/usr/local/bin/p2piiu"
+#   p2piiu_config="/etc/p2piiu.toml"
+#   p2piiu_logfile="/var/log/p2piiu.log"
+#
+# PROVIDE: p2piiu
+# REQUIRE: NETWORKING ntpdate
+# BEFORE:  LOGIN
+# KEYWORD: shutdown
+
+$_rc_subr_loaded . /etc/rc.subr
+
+name="p2piiu"
+rcvar=$name
+
+load_rc_config $name
+
+: ${p2piiu_bin:="/usr/local/bin/p2piiu"}
+: ${p2piiu_config:="/etc/p2piiu.toml"}
+: ${p2piiu_logfile:="/var/log/p2piiu.log"}
+
+command="${p2piiu_bin}"
+pidfile="/var/run/${name}.pid"
+required_files="${p2piiu_config}"
+start_cmd="p2piiu_start"
+stop_postcmd="p2piiu_poststop"
+
+p2piiu_start()
+{
+	echo "Starting ${name}."
+	/usr/bin/nohup "${command}" run --config "${p2piiu_config}" \
+		>> "${p2piiu_logfile}" 2>&1 </dev/null &
+	echo $! > "${pidfile}"
+}
+
+p2piiu_poststop()
+{
+	rm -f "${pidfile}"
+}
+
+run_rc_command "$1"

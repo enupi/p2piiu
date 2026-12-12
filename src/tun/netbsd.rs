@@ -9,10 +9,11 @@ use std::ffi::CString;
 use std::io;
 use std::mem::size_of;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::process::Command;
 
 use super::{
-    AF_HEADER_LEN, IpVersion, NETBSD_AF_INET, NETBSD_AF_INET6, TunMode, af_header_for_packet,
-    ip_version,
+    AF_HEADER_LEN, IpVersion, NETBSD_AF_INET, NETBSD_AF_INET6, TunInterfacePlan, TunMode,
+    af_header_for_packet, ip_version,
 };
 
 // NetBSD <sys/ioccom.h> encoding constants.
@@ -109,6 +110,84 @@ impl TunDevice {
     /// Returns the opened device path.
     pub fn path(&self) -> &str {
         &self.path
+    }
+
+    /// Configures the NetBSD `tun(4)` network interface IP, point-to-point destination,
+    /// netmask, MTU, `UP` flag, and subnet route via `/sbin/ifconfig` and `/sbin/route`.
+    ///
+    /// On NetBSD, closing `/dev/tun0` clears `IFF_UP` and marks the address `DETACHED`,
+    /// so running this immediately after opening `/dev/tun0` ensures the tunnel is ready
+    /// after restarts and boots without manual `ifconfig` commands.
+    pub fn configure_interface(&self, plan: &TunInterfacePlan) -> Result<(), String> {
+        let local_str = plan.local_ip.to_string();
+        let peer_str = plan.peer_ip.to_string();
+        let mask_str = plan.netmask.to_string();
+        let mtu_str = plan.mtu.to_string();
+
+        let ifconfig_out = Command::new("/sbin/ifconfig")
+            .args([
+                plan.ifname.as_str(),
+                "inet",
+                local_str.as_str(),
+                peer_str.as_str(),
+                "netmask",
+                mask_str.as_str(),
+                "mtu",
+                mtu_str.as_str(),
+                "up",
+            ])
+            .output()
+            .map_err(|e| format!("failed to execute /sbin/ifconfig: {e}"))?;
+
+        if !ifconfig_out.status.success() {
+            let stderr = String::from_utf8_lossy(&ifconfig_out.stderr);
+            return Err(format!(
+                "/sbin/ifconfig {} failed ({}): {}",
+                plan.ifname,
+                ifconfig_out.status,
+                stderr.trim()
+            ));
+        }
+
+        if plan.prefix_len < 32 {
+            let add_out = Command::new("/sbin/route")
+                .args([
+                    "-n",
+                    "add",
+                    "-net",
+                    plan.subnet_cidr.as_str(),
+                    peer_str.as_str(),
+                ])
+                .output()
+                .map_err(|e| format!("failed to execute /sbin/route add: {e}"))?;
+
+            if !add_out.status.success() {
+                let change_out = Command::new("/sbin/route")
+                    .args([
+                        "-n",
+                        "change",
+                        "-net",
+                        plan.subnet_cidr.as_str(),
+                        peer_str.as_str(),
+                    ])
+                    .output()
+                    .map_err(|e| format!("failed to execute /sbin/route change: {e}"))?;
+
+                if !change_out.status.success() {
+                    let add_err = String::from_utf8_lossy(&add_out.stderr);
+                    let change_err = String::from_utf8_lossy(&change_out.stderr);
+                    eprintln!(
+                        "[tun] Warning: could not ensure subnet route {} via {} (add: {}; change: {})",
+                        plan.subnet_cidr,
+                        plan.peer_ip,
+                        add_err.trim(),
+                        change_err.trim()
+                    );
+                }
+            }
+        }
+
+        Ok(())
     }
 
     /// Reads one raw IP packet (IPv4 or IPv6) from the TUN device into `buf`.

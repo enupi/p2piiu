@@ -36,6 +36,8 @@ struct RawInterfaceConfig {
     address: String,
     #[serde(default = "default_mtu")]
     mtu: u16,
+    #[serde(default = "default_auto_configure_tun")]
+    auto_configure_tun: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -99,6 +101,10 @@ fn default_address() -> String {
 
 fn default_mtu() -> u16 {
     1420
+}
+
+fn default_auto_configure_tun() -> bool {
+    true
 }
 
 fn default_allowed_ips() -> Vec<String> {
@@ -215,6 +221,7 @@ pub struct InterfaceConfig {
     pub tun_mode: TunMode,
     pub address: String,
     pub mtu: u16,
+    pub auto_configure_tun: bool,
 }
 
 pub struct PeerConfig {
@@ -323,6 +330,7 @@ impl Config {
                 tun_mode,
                 address: raw.interface.address,
                 mtu: raw.interface.mtu,
+                auto_configure_tun: raw.interface.auto_configure_tun,
             },
             peer: PeerConfig {
                 public_key: peer_public_key,
@@ -402,6 +410,7 @@ token = "super-secret-token"
         let cfg = Config::parse_toml(&toml_str).unwrap();
         assert_eq!(cfg.interface.listen_port, 51820);
         assert_eq!(cfg.interface.tun_mode, TunMode::IfHead);
+        assert!(cfg.interface.auto_configure_tun);
         assert!(cfg.is_allowed_v4(Ipv4Addr::new(10, 0, 0, 1)));
         assert!(!cfg.is_allowed_v4(Ipv4Addr::new(10, 0, 0, 9)));
         let sig = cfg.signaling.unwrap();

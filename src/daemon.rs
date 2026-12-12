@@ -19,7 +19,7 @@ use boringtun::noise::{Tunn, TunnResult};
 use crate::config::Config;
 use crate::signaling::SignalingClient;
 use crate::stun::{self, PendingStunRequest};
-use crate::tun::TunDevice;
+use crate::tun::{TunDevice, TunInterfacePlan};
 
 const MAX_UDP_PACKET: usize = 65535;
 const MAX_TUN_PACKET: usize = 65535;
@@ -27,6 +27,8 @@ const MAX_TUN_PACKET: usize = 65535;
 const WG_TIMER_INTERVAL: Duration = Duration::from_millis(250);
 #[cfg(target_os = "netbsd")]
 const STUN_PENDING_TIMEOUT: Duration = Duration::from_secs(3);
+#[cfg(target_os = "netbsd")]
+const STUN_INITIAL_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 const SIGNALING_HTTP_TIMEOUT: Duration = Duration::from_secs(5);
 const HOLE_PUNCH_INTERVAL: Duration = Duration::from_millis(40);
 const PEER_INACTIVE_REPUNCH: Duration = Duration::from_secs(30);
@@ -121,6 +123,20 @@ pub fn run(config: Config) -> Result<(), String> {
         config.interface.mtu
     );
 
+    if config.interface.auto_configure_tun {
+        let plan = TunInterfacePlan::build(
+            &config.interface.tun_device,
+            &config.interface.address,
+            &config.peer.allowed_ips_raw,
+            config.interface.mtu,
+        )?;
+        tun.configure_interface(&plan)?;
+        println!(
+            "[tun] Configured {} ({} -> {}, netmask {}, mtu {}, UP)",
+            plan.ifname, plan.local_ip, plan.peer_ip, plan.netmask, plan.mtu
+        );
+    }
+
     // 5. Initialize boringtun WireGuard Noise state machine.
     let mut tunn = Tunn::new(
         config.interface.private_key.clone(),
@@ -158,6 +174,7 @@ pub fn run(config: Config) -> Result<(), String> {
         punch_count,
         last_wg_err_log: None,
         logged_first_tunnel_rx: false,
+        session_expired_logged: false,
     };
 
     run_event_loop(state, &mut dst_buf)
@@ -174,6 +191,7 @@ struct LoopState<'a> {
     punch_count: usize,
     last_wg_err_log: Option<Instant>,
     logged_first_tunnel_rx: bool,
+    session_expired_logged: bool,
 }
 
 #[cfg(target_os = "netbsd")]
@@ -259,9 +277,15 @@ fn run_event_loop(mut state: LoopState<'_>, dst_buf: &mut [u8]) -> Result<(), St
             }
         }
 
+        let stun_refresh_interval = if state.external_addr.is_none() {
+            STUN_INITIAL_RETRY_INTERVAL.min(state.config.stun.refresh_interval)
+        } else {
+            state.config.stun.refresh_interval
+        };
+
         if pending_stun.is_none()
             && !state.config.stun.servers.is_empty()
-            && last_stun_refresh.elapsed() >= state.config.stun.refresh_interval
+            && last_stun_refresh.elapsed() >= stun_refresh_interval
         {
             last_stun_refresh = Instant::now();
             let server = &state.config.stun.servers[stun_server_idx];
@@ -384,6 +408,7 @@ fn handle_inbound_wg(
         TunnResult::WriteToNetwork(reply) => {
             update_peer_endpoint(&mut state.peer_endpoint, src_addr);
             *last_peer_rx = Some(Instant::now());
+            state.session_expired_logged = false;
             let reply_len = reply.len();
             if let Err(err) = state.udp.send_to(reply, src_addr) {
                 eprintln!("[udp] failed to send WireGuard reply to {src_addr}: {err}");
@@ -406,6 +431,7 @@ fn handle_inbound_wg(
         TunnResult::WriteToTunnelV4(ip_pkt, inner_src) => {
             update_peer_endpoint(&mut state.peer_endpoint, src_addr);
             *last_peer_rx = Some(Instant::now());
+            state.session_expired_logged = false;
             if !state.config.is_allowed_v4(inner_src) {
                 eprintln!("[wg] Dropped IPv4 packet from disallowed source {inner_src}");
                 return;
@@ -421,6 +447,7 @@ fn handle_inbound_wg(
         TunnResult::WriteToTunnelV6(ip_pkt, inner_src) => {
             update_peer_endpoint(&mut state.peer_endpoint, src_addr);
             *last_peer_rx = Some(Instant::now());
+            state.session_expired_logged = false;
             if !state.config.is_allowed_v6(inner_src) {
                 eprintln!("[wg] Dropped IPv6 packet from disallowed source {inner_src}");
                 return;
@@ -490,6 +517,7 @@ fn drive_wg_timers(state: &mut LoopState<'_>, dst_buf: &mut [u8]) {
     match state.tunn.update_timers(dst_buf) {
         TunnResult::Done => {}
         TunnResult::WriteToNetwork(wg_pkt) => {
+            state.session_expired_logged = false;
             if let Some(peer_ep) = state.peer_endpoint
                 && let Err(err) = state.udp.send_to(wg_pkt, peer_ep)
             {
@@ -497,7 +525,10 @@ fn drive_wg_timers(state: &mut LoopState<'_>, dst_buf: &mut [u8]) {
             }
         }
         TunnResult::Err(WireGuardError::ConnectionExpired) => {
-            eprintln!("[wg] Session expired; awaiting next handshake");
+            if !state.session_expired_logged {
+                state.session_expired_logged = true;
+                eprintln!("[wg] Session expired; awaiting next handshake");
+            }
         }
         TunnResult::Err(err) => {
             eprintln!("[wg] update_timers error: {err:?}");
@@ -527,6 +558,7 @@ fn refresh_signaling(state: &mut LoopState<'_>, dst_buf: &mut [u8], last_peer_rx
             if endpoint_changed {
                 println!("[signaling] Peer endpoint updated: {fetched_ep}");
                 state.peer_endpoint = Some(fetched_ep);
+                state.session_expired_logged = false;
                 punch_and_initiate(
                     &state.udp,
                     &mut state.tunn,
@@ -535,6 +567,7 @@ fn refresh_signaling(state: &mut LoopState<'_>, dst_buf: &mut [u8], last_peer_rx
                     dst_buf,
                 );
             } else if peer_inactive {
+                state.session_expired_logged = false;
                 punch_and_initiate(
                     &state.udp,
                     &mut state.tunn,

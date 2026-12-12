@@ -113,23 +113,24 @@ chmod +x /usr/local/bin/p2piiu
 - `peer.public_key`: 外出先 PC の WireGuard 公開鍵
 - `signaling.url` / `signaling.token`: デプロイした Cloudflare Workers の URL と `SECRET_TOKEN`
 
-### 3.3 NetBSD `tun0` インタフェース作成と `sshd` 有効化
+### 3.3 デーモン起動と自動起動 (`rc.d`)
+
+`p2piiu` はデフォルト（`auto_configure_tun = true`）で `/dev/tun0` オープン直後に IP・MTU・`UP`・ルートを自動設定するため、事前の手動 `ifconfig tun0` は不要です。
 
 ```sh
-# tun0 デバイスを作成し IP アドレスを割当 (root 権限)
-ifconfig tun0 create
-ifconfig tun0 10.0.0.2 10.0.0.1 netmask 255.255.255.0 mtu 1420 up
-route add -net 10.0.0.0/24 10.0.0.1
-
-# sshd が未起動の場合
-service sshd onestart
-```
-
-### 3.4 デーモン起動
-
-```sh
+# 手動起動テスト
 /usr/local/bin/p2piiu run --config /etc/p2piiu.toml
+
+# NetBSD 起動時の自動起動サービス (rc.d) を導入する場合
+# (開発 PC から scripts/rc.d/p2piiu を /etc/rc.d/p2piiu へ配置)
+chmod 755 /etc/rc.d/p2piiu
+chmod 600 /etc/p2piiu.toml
+echo 'p2piiu=YES' >> /etc/rc.conf
+service p2piiu start
+service p2piiu status
 ```
+
+ログは `/var/log/p2piiu.log` に出力されます。`sshd` が未起動の場合は `service sshd onestart`（または `/etc/rc.conf` に `sshd=YES`）を有効化してください。
 
 ---
 

@@ -54,3 +54,9 @@
 - [x] Cloudflare Workers (`worker/`) の本番デプロイ（KV Namespace 作成 + `SECRET_TOKEN` 設定）
 - [x] Wii U 実機での `sudo` による `/dev/tun0` 設定・`p2piiu run` 起動確認
 - [x] 外部クライアント（WireGuard / iPhone 4G 回線）からの P2P トンネル確立および `ssh Np@10.0.0.2` 接続確認
+
+## Phase 6: 運用・常駐化の改善
+- [x] 起動時の NetBSD `tun0` 自動設定・自動 `UP` (`auto_configure_tun`, `/sbin/ifconfig`・`/sbin/route`) の実装
+- [x] 待機中の `[wg] Session expired` ログ連発抑制と起動直後の STUN 高速リトライ実装
+- [x] NetBSD 自動起動 `rc.d` スクリプト (`scripts/rc.d/p2piiu`) の整備およびドキュメント同期
+- [ ] Wii U 実機への最新版デプロイおよび `/etc/rc.d/p2piiu` サービス起動・疎通確認

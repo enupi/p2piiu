@@ -1,6 +1,7 @@
 //! Virtual TUN network interface abstraction and NetBSD `tun(4)` packet framing helpers.
 
 use std::io;
+use std::net::Ipv4Addr;
 
 #[cfg(target_os = "netbsd")]
 mod netbsd;
@@ -57,6 +58,108 @@ impl TunMode {
 pub enum IpVersion {
     V4,
     V6,
+}
+
+/// Parsed NetBSD `tun(4)` IPv4 interface configuration derived from `p2piiu.toml`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TunInterfacePlan {
+    pub ifname: String,
+    pub local_ip: Ipv4Addr,
+    pub peer_ip: Ipv4Addr,
+    pub netmask: Ipv4Addr,
+    pub prefix_len: u8,
+    pub subnet_cidr: String,
+    pub mtu: u16,
+}
+
+impl TunInterfacePlan {
+    /// Builds an IPv4 NetBSD `tun(4)` configuration plan from `tun_device`, `interface.address`,
+    /// `peer.allowed_ips`, and `mtu`.
+    pub fn build(
+        tun_device: &str,
+        address_cidr: &str,
+        peer_allowed_ips: &[String],
+        mtu: u16,
+    ) -> Result<Self, String> {
+        let ifname = extract_tun_ifname(tun_device)?;
+        let (local_ip, prefix_len) = parse_ipv4_cidr(address_cidr)?;
+        let mask_u32 = if prefix_len == 0 {
+            0u32
+        } else {
+            !0u32 << (32 - prefix_len)
+        };
+        let netmask = Ipv4Addr::from(mask_u32);
+        let network = Ipv4Addr::from(u32::from(local_ip) & mask_u32);
+
+        let peer_ip = first_ipv4_peer(peer_allowed_ips, local_ip)
+            .unwrap_or_else(|| fallback_peer_ip(local_ip, network));
+
+        Ok(Self {
+            ifname,
+            local_ip,
+            peer_ip,
+            netmask,
+            prefix_len,
+            subnet_cidr: format!("{network}/{prefix_len}"),
+            mtu,
+        })
+    }
+}
+
+fn extract_tun_ifname(device_path: &str) -> Result<String, String> {
+    let trimmed = device_path.trim();
+    let name = trimmed.rsplit('/').next().unwrap_or(trimmed);
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(format!(
+            "cannot derive TUN interface name from device path '{device_path}'"
+        ));
+    }
+    Ok(name.to_owned())
+}
+
+fn parse_ipv4_cidr(input: &str) -> Result<(Ipv4Addr, u8), String> {
+    let trimmed = input.trim();
+    let (ip_str, prefix_str) = trimmed.split_once('/').ok_or_else(|| {
+        format!("interface.address '{trimmed}' must be in IPv4 CIDR form (e.g. 10.0.0.2/24)")
+    })?;
+    let ip: Ipv4Addr = ip_str
+        .parse()
+        .map_err(|e| format!("interface.address '{trimmed}' is not a valid IPv4 address: {e}"))?;
+    let prefix: u8 = prefix_str
+        .parse()
+        .map_err(|e| format!("interface.address '{trimmed}' has invalid prefix length: {e}"))?;
+    if prefix > 32 {
+        return Err(format!(
+            "interface.address '{trimmed}' has IPv4 prefix /{prefix} > 32"
+        ));
+    }
+    Ok((ip, prefix))
+}
+
+fn first_ipv4_peer(allowed_ips: &[String], local_ip: Ipv4Addr) -> Option<Ipv4Addr> {
+    for raw in allowed_ips {
+        let ip_part = raw.trim().split('/').next()?;
+        if let Ok(ip) = ip_part.parse::<Ipv4Addr>()
+            && !ip.is_unspecified()
+            && ip != local_ip
+        {
+            return Some(ip);
+        }
+    }
+    None
+}
+
+fn fallback_peer_ip(local_ip: Ipv4Addr, network: Ipv4Addr) -> Ipv4Addr {
+    let candidate = Ipv4Addr::from(u32::from(network).saturating_add(1));
+    if candidate != local_ip && !candidate.is_unspecified() {
+        candidate
+    } else {
+        Ipv4Addr::from(u32::from(local_ip).saturating_add(1))
+    }
 }
 
 /// Inspects the version nibble (`packet[0] >> 4`) and checks minimum IP header length.
@@ -178,5 +281,31 @@ mod tests {
         let mut bad = vec![0, 0, 0, 99];
         bad.extend_from_slice(&sample_ipv4());
         assert!(strip_af_header(&bad).is_err());
+    }
+
+    #[test]
+    fn tun_interface_plan_builds_expected_params() {
+        let plan = TunInterfacePlan::build(
+            "/dev/tun0",
+            "10.0.0.2/24",
+            &["10.0.0.1/32".to_owned()],
+            1420,
+        )
+        .unwrap();
+        assert_eq!(plan.ifname, "tun0");
+        assert_eq!(plan.local_ip, Ipv4Addr::new(10, 0, 0, 2));
+        assert_eq!(plan.peer_ip, Ipv4Addr::new(10, 0, 0, 1));
+        assert_eq!(plan.netmask, Ipv4Addr::new(255, 255, 255, 0));
+        assert_eq!(plan.prefix_len, 24);
+        assert_eq!(plan.subnet_cidr, "10.0.0.0/24");
+        assert_eq!(plan.mtu, 1420);
+    }
+
+    #[test]
+    fn tun_interface_plan_uses_fallback_peer_for_wildcard_allowed_ip() {
+        let plan =
+            TunInterfacePlan::build("/dev/tun0", "10.0.0.2/24", &["0.0.0.0/0".to_owned()], 1420)
+                .unwrap();
+        assert_eq!(plan.peer_ip, Ipv4Addr::new(10, 0, 0, 1));
     }
 }

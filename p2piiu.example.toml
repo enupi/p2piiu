@@ -10,9 +10,11 @@ listen_port = 51820
 tun_device = "/dev/tun0"
 # "ifhead" (4-byte AF header, supports IPv4 + IPv6, recommended) or "raw" (IPv4 only)
 tun_mode = "ifhead"
-# Tunnel IP address assigned to tun0 (used for display & wg-config generation)
+# Tunnel IP address assigned to tun0 (also used by auto_configure_tun & wg-config)
 address = "10.0.0.2/24"
 mtu = 1420
+# Automatically run NetBSD ifconfig/route to bring tun0 UP after opening /dev/tun0 (default: true)
+auto_configure_tun = true
 
 [peer]
 # Remote PC's WireGuard public key (Base64)

@@ -61,6 +61,7 @@
 | `worker/src/index.ts` | Cloudflare Workers + KV シグナリングサーバー |
 | `scripts/setup-netbsd-sysroot.py` | NetBSD 11.1 `evbppc` sysroot 自動構築スクリプト |
 | `scripts/build-wiiu.ps1` | 品質チェック (`fmt`, `clippy`) + `powerpc-unknown-netbsd` クロスビルドスクリプト |
+| `scripts/rc.d/p2piiu` | NetBSD 起動時自動起動用 `rc.d` サービススクリプト (`/etc/rc.d/p2piiu`) |
 
 ---
 
@@ -94,10 +95,12 @@ listen_port = 51820
 tun_device = "/dev/tun0"
 # TUN ヘッダモード: "ifhead" (4バイト AF ヘッダ, IPv4/IPv6 両対応, 推奨) または "raw" (ヘッダなし, IPv4 のみ)
 tun_mode = "ifhead"
-# 自ノードのトンネル内 IP アドレス（情報表示・設定生成用）
+# 自ノードのトンネル内 IP アドレス（自動 tun0 設定・設定生成用）
 address = "10.0.0.2/24"
 # MTU サイズ
 mtu = 1420
+# 起動時に NetBSD ifconfig / route で tun0 の IP・MTU・UP・ルートを自動設定するか (デフォルト: true)
+auto_configure_tun = true
 
 [peer]
 # 相手ピアの WireGuard 公開鍵 (Base64)
@@ -147,7 +150,8 @@ punch_packets = 5
   1. `ioctl(fd, TUNSLMODE, &0)`、`ioctl(fd, TUNSIFHEAD, &0)` を設定
   2. ヘッダなしの生 IPv4 パケットをそのまま送受信する
 - `ioctl(fd, FIONBIO, &1)` によりノンブロッキングモードを設定し、`poll(2)` と組み合わせてパケット境界を崩さず処理する。
-- NetBSD 側での事前インタフェース設定例:
+- NetBSD の `tun(4)` はデバイスをクローズすると自動で `IFF_UP` が落ちて `DETACHED` 状態になるため、`auto_configure_tun = true`（デフォルト）では `/dev/tun0` をオープンした直後に `/sbin/ifconfig <tun> inet <local> <peer> netmask <mask> mtu <mtu> up` およびサブネットルート設定を自動実行する。
+- 手動設定 (`auto_configure_tun = false`) を行う場合の例:
   ```sh
   ifconfig tun0 create
   ifconfig tun0 10.0.0.2 10.0.0.1 netmask 255.255.255.0 mtu 1420 up

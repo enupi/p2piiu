@@ -5,7 +5,7 @@
 
 use std::io;
 
-use super::TunMode;
+use super::{TunInterfacePlan, TunMode};
 
 /// Placeholder TUN device on non-NetBSD hosts.
 #[derive(Debug)]
@@ -33,6 +33,10 @@ impl TunDevice {
 
     pub fn path(&self) -> &str {
         &self.path
+    }
+
+    pub fn configure_interface(&self, _plan: &TunInterfacePlan) -> Result<(), String> {
+        Err("TUN interface auto-configuration is only supported on NetBSD".to_owned())
     }
 
     pub fn read_packet(&self, _buf: &mut [u8]) -> io::Result<usize> {
