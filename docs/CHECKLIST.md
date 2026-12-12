@@ -59,4 +59,4 @@
 - [x] 起動時の NetBSD `tun0` 自動設定・自動 `UP` (`auto_configure_tun`, `/sbin/ifconfig`・`/sbin/route`) の実装
 - [x] 待機中の `[wg] Session expired` ログ連発抑制と起動直後の STUN 高速リトライ実装
 - [x] NetBSD 自動起動 `rc.d` スクリプト (`scripts/rc.d/p2piiu`) の整備およびドキュメント同期
-- [ ] Wii U 実機への最新版デプロイおよび `/etc/rc.d/p2piiu` サービス起動・疎通確認
+- [x] Wii U 実機への最新版デプロイおよび `/etc/rc.d/p2piiu` サービス起動・疎通確認
