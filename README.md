@@ -21,7 +21,7 @@ NetBSD (`evbppc` / 32-bit Big-Endian PowerPC) を動作させた **Wii U** と�
         └── 4. boringtun::noise::Tunn で暗号化/復号し、/dev/tun0 (10.0.0.2) とパケットをやり取り
 ```
 
-仕様・モジュール構成の詳細は [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md)、進捗状況は [`docs/CHECKLIST.md`](docs/CHECKLIST.md) を参照してください。
+仕様・モジュール構成の詳細は [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md) を参照してください。
 
 ---
 
