@@ -1,8 +1,9 @@
 # p2piiu
 
-NetBSD (`evbppc` / 32-bit Big-Endian PowerPC) を動作させた **Wii U** と外出先 PC などの外部デバイスの間で、ポート開放や中継サーバーなしに **直接 P2P WireGuard VPN + NAT 越え** を実現するシングルバイナリ Rust デーモンです。
+NetBSD を動作させた Wii U 用の軽量 P2P トンネリングツールです。
 
-外部ネットワークから `ssh user@10.0.0.2` のように Wii U へ直接 SSH 接続できます。
+> [!WARNING]
+> 'p2piiu' は開発中のソフトウェアのため、動作・安定性・セキュリティに関する一切の保証はありません。自己責任でご利用ください。
 
 ---
 
