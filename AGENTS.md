@@ -104,7 +104,7 @@
 
 - Rust `nightly` toolchain with `rust-src`, `clippy`, and `rustfmt`
 - PowerPC (`ppc32`) capable `clang` + `ld.lld` + `llvm-ar` (e.g., MSYS2 CLANG64 on Windows)
-- Python 3 (for extracting the NetBSD 11.1 `evbppc` sysroot)
+- Python 3 (for extracting the NetBSD `evbppc` sysroot; defaults to NetBSD 10.0 for 10.x/11.x ABI compatibility)
 - Cloudflare `wrangler` (for deploying `worker/`)
 
 ### First-Time Sysroot Setup
@@ -121,6 +121,9 @@ cargo test
 
 # Format check + clippy (-D warnings) + Wii U dev cross-build (powerpc-unknown-netbsd)
 powershell -ExecutionPolicy Bypass -File scripts\build-wiiu.ps1
+
+# Release cross-build for distribution (NetBSD 10.0 ABI, stripped + path-remapped, compatible with NetBSD 10.x & 11.x)
+powershell -ExecutionPolicy Bypass -File scripts\build-wiiu.ps1 -Release -NetBsdVersion 10.0
 ```
 
 > Use the default `dev` profile (`Cargo.toml` sets `opt-level = 2` for dependencies and `opt-level = 0` + `debug = "line-tables-only"` for `p2piiu`) for fast iteration with full crypto speed; only run `--release` when explicitly requested.

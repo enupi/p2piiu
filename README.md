@@ -40,27 +40,33 @@ NetBSD を動作させた Wii U 用の軽量 P2P トンネリングツールで�
   ```
 - Python 3（NetBSD sysroot 展開スクリプト用）
 
-### NetBSD 11.1 `evbppc` sysroot の準備（初回のみ）
+### NetBSD `evbppc` sysroot の準備（初回のみ）
 
 ```powershell
+# NetBSD 10.x / 11.x 両対応のため、デフォルトは NetBSD 10.0 sysroot を構築します
 powershell -ExecutionPolicy Bypass -File scripts\setup-netbsd-sysroot.ps1
 ```
 
-NetBSD 11.1 (`evbppc`) の `base.tgz` / `comp.tgz` から `/lib`, `/usr/lib`, `/usr/include` を `.sysroot/netbsd-11.1-evbppc` へ自動展開します。
+NetBSD 10.0 (`evbppc`) の `base.tgz` / `comp.tgz` から `/lib`, `/usr/lib`, `/usr/include` を `.sysroot/netbsd-10.0-evbppc` へ自動展開します（`-Version 10.2` や `-Version 11.1` での指定も可能）。
 
 ### 品質チェック + Wii U 向けビルド
 
 ```powershell
+# 開発ビルド（高速反復用）
 powershell -ExecutionPolicy Bypass -File scripts\build-wiiu.ps1
+
+# 配布用リリースビルド（サイズ最適化・strip・ローカルパス除去、NetBSD 10.x / 11.x 互換）
+powershell -ExecutionPolicy Bypass -File scripts\build-wiiu.ps1 -Release -NetBsdVersion 10.0
 ```
 
 以下を順に実行します:
 1. `cargo fmt --check`
 2. `cargo clippy --all-targets -- -D warnings`
-3. `cargo +nightly build --target powerpc-unknown-netbsd -Z build-std=std,panic_abort`
+3. `cargo +nightly build --target powerpc-unknown-netbsd -Z build-std=std,panic_abort`（`-Release` 指定時は `--release`）
 
 生成バイナリ:
-- `target\powerpc-unknown-netbsd\debug\p2piiu`
+- 開発用: `target\powerpc-unknown-netbsd\debug\p2piiu`
+- リリース用: `target\powerpc-unknown-netbsd\release\p2piiu`（約 1.7 MB、NetBSD 10.0 ABI）
 - 動的リンク依存は NetBSD ベースシステムの `libc.so.12`, `libpthread.so.1`, `libgcc_s.so.1` のみ（OpenSSL 等の外部パッケージ不要）。
 
 ---

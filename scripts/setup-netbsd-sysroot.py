@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download and extract NetBSD 11.1 evbppc sysroot for Windows cross-compilation.
+"""Download and extract a NetBSD evbppc sysroot for Windows cross-compilation.
 
 Extracts only ./lib, ./usr/lib, and ./usr/include from NetBSD base.tgz and comp.tgz,
 and materializes Unix symlinks/hardlinks as real files/directories so Clang + LLD
@@ -17,9 +17,18 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
-BASE_URL = "https://cdn.netbsd.org/pub/NetBSD/NetBSD-11.1/evbppc/binary/sets"
+DEFAULT_VERSION = "10.0"
+CDN_BASE_URL = "https://cdn.netbsd.org/pub/NetBSD"
+ARCHIVE_BASE_URL = "https://archive.netbsd.org/pub/NetBSD-archive"
 SETS = ("base.tgz", "comp.tgz")
 INCLUDE_PREFIXES = ("lib/", "usr/lib/", "usr/include/")
+
+
+def candidate_urls(version: str, set_name: str) -> list[str]:
+    return [
+        f"{CDN_BASE_URL}/NetBSD-{version}/evbppc/binary/sets/{set_name}",
+        f"{ARCHIVE_BASE_URL}/NetBSD-{version}/evbppc/binary/sets/{set_name}",
+    ]
 
 
 def normalize_member(name: str) -> str:
@@ -34,6 +43,21 @@ def should_extract(rel_path: str) -> bool:
         rel_path == p.rstrip("/") or rel_path.startswith(p)
         for p in INCLUDE_PREFIXES
     )
+
+
+def download_file_from_mirrors(urls: list[str], dest: Path) -> None:
+    if dest.exists() and dest.stat().st_size > 0:
+        print(f"[skip] Already downloaded: {dest.name}")
+        return
+    last_err: Exception | None = None
+    for url in urls:
+        try:
+            download_file(url, dest)
+            return
+        except Exception as exc:
+            print(f"[warn] Mirror failed ({url}): {exc}")
+            last_err = exc
+    raise RuntimeError(f"failed to download {dest.name} from all mirrors: {last_err}")
 
 
 def download_file(url: str, dest: Path) -> None:
@@ -159,11 +183,16 @@ def extract_sets(downloads_dir: Path, sysroot_dir: Path) -> None:
         print(f"[error] Missing expected sysroot files: {missing}", file=sys.stderr)
         sys.exit(1)
 
-    print(f"[ok] NetBSD 11.1 evbppc sysroot is ready at: {sysroot_dir}")
+    print(f"[ok] NetBSD evbppc sysroot is ready at: {sysroot_dir}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Setup NetBSD 11.1 evbppc sysroot")
+    parser = argparse.ArgumentParser(description="Setup NetBSD evbppc sysroot")
+    parser.add_argument(
+        "--version",
+        default=DEFAULT_VERSION,
+        help=f"NetBSD release version to download (default: {DEFAULT_VERSION}; e.g. 10.0, 10.2, 11.1)",
+    )
     parser.add_argument(
         "--clean-downloads",
         action="store_true",
@@ -173,11 +202,13 @@ def main() -> None:
 
     repo_root = Path(__file__).resolve().parent.parent
     base_dir = repo_root / ".sysroot"
-    downloads_dir = base_dir / "downloads"
-    sysroot_dir = base_dir / "netbsd-11.1-evbppc"
+    downloads_dir = base_dir / f"downloads-{args.version}"
+    sysroot_dir = base_dir / f"netbsd-{args.version}-evbppc"
 
     for set_name in SETS:
-        download_file(f"{BASE_URL}/{set_name}", downloads_dir / set_name)
+        download_file_from_mirrors(
+            candidate_urls(args.version, set_name), downloads_dir / set_name
+        )
 
     extract_sets(downloads_dir, sysroot_dir)
 

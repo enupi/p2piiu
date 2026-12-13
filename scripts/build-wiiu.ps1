@@ -5,6 +5,8 @@
     for Wii U NetBSD (powerpc-unknown-netbsd, 32-bit Big-Endian PowerPC).
 #>
 param(
+    [switch]$Release,
+    [string]$NetBsdVersion = "",
     [switch]$SkipChecks
 )
 
@@ -43,11 +45,22 @@ function Find-PowerPcClang {
 }
 
 try {
-    $SysrootWin = Join-Path $RepoRoot ".sysroot\netbsd-11.1-evbppc"
+    if ([string]::IsNullOrWhiteSpace($NetBsdVersion)) {
+        if (Test-Path (Join-Path $RepoRoot ".sysroot\netbsd-10.0-evbppc\usr\lib\libc.so")) {
+            $NetBsdVersion = "10.0"
+        } elseif (Test-Path (Join-Path $RepoRoot ".sysroot\netbsd-11.1-evbppc\usr\lib\libc.so")) {
+            $NetBsdVersion = "11.1"
+        } else {
+            $NetBsdVersion = "10.0"
+        }
+    }
+
+    $SysrootWin = Join-Path $RepoRoot ".sysroot\netbsd-$NetBsdVersion-evbppc"
     if (-not (Test-Path (Join-Path $SysrootWin "usr\lib\libc.so"))) {
-        throw "NetBSD sysroot not found at '$SysrootWin'. Run 'powershell -ExecutionPolicy Bypass -File scripts\setup-netbsd-sysroot.ps1' first."
+        throw "NetBSD $NetBsdVersion sysroot not found at '$SysrootWin'. Run 'powershell -ExecutionPolicy Bypass -File scripts\setup-netbsd-sysroot.ps1 -Version $NetBsdVersion' first."
     }
     $Sysroot = (Resolve-Path $SysrootWin).Path -replace '\\', '/'
+    Write-Host "==> Using NetBSD $NetBsdVersion evbppc sysroot: $Sysroot" -ForegroundColor DarkGray
 
     $Toolchain = Find-PowerPcClang
     $LlvmBin = $Toolchain.BinDir
@@ -68,7 +81,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "cargo clippy failed" }
     }
 
-    Write-Host "==> [3/3] Cross-building for powerpc-unknown-netbsd (dev profile)" -ForegroundColor Cyan
+    $ProfileLabel = if ($Release) { "release" } else { "dev" }
+    Write-Host "==> [3/3] Cross-building for powerpc-unknown-netbsd ($ProfileLabel profile, NetBSD $NetBsdVersion ABI)" -ForegroundColor Cyan
 
     # C compiler flags for crates with C code (ring 0.17)
     $env:CC_powerpc_unknown_netbsd = $ClangPosix
@@ -79,8 +93,7 @@ try {
     # - `-C relocation-model=static`: builds non-PIE ELF32 executable compatible with
     #   NetBSD crt0.o's `_SDA_BASE_` relocation under ld.lld.
     # - `-Wl,-m,elf32ppc`: overrides Clang NetBSD driver's `-m elf32ppc_nbsd` for ld.lld.
-    $env:CARGO_TARGET_POWERPC_UNKNOWN_NETBSD_LINKER = $ClangPosix
-    $env:CARGO_TARGET_POWERPC_UNKNOWN_NETBSD_RUSTFLAGS = @(
+    $RustFlags = @(
         "-C", "panic=abort",
         "-C", "relocation-model=static",
         "-C", "link-arg=--target=powerpc-unknown-netbsd",
@@ -89,16 +102,34 @@ try {
         "-C", "link-arg=-Wl,-m",
         "-C", "link-arg=-Wl,elf32ppc",
         "-C", "link-arg=-Wl,-rpath-link=$Sysroot/lib"
-    ) -join " "
+    )
+    if ($Release) {
+        $CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
+        $RustupHome = if ($env:RUSTUP_HOME) { $env:RUSTUP_HOME } else { Join-Path $env:USERPROFILE ".rustup" }
+        $RustFlags += @(
+            "--remap-path-prefix=$RepoRoot=.",
+            "--remap-path-prefix=$CargoHome=/cargo",
+            "--remap-path-prefix=$RustupHome=/rustup",
+            "--remap-path-prefix=$($env:USERPROFILE)=/home/builder"
+        )
+    }
 
-    & cargo +nightly build --target powerpc-unknown-netbsd -Z build-std=std,panic_abort
+    $env:CARGO_TARGET_POWERPC_UNKNOWN_NETBSD_LINKER = $ClangPosix
+    $env:CARGO_TARGET_POWERPC_UNKNOWN_NETBSD_RUSTFLAGS = $RustFlags -join " "
+
+    $CargoArgs = @("+nightly", "build", "--target", "powerpc-unknown-netbsd", "-Z", "build-std=std,panic_abort")
+    if ($Release) {
+        $CargoArgs += "--release"
+    }
+    & cargo @CargoArgs
     if ($LASTEXITCODE -ne 0) { throw "Cross-build failed with exit code $LASTEXITCODE" }
 
-    $OutBin = Join-Path $RepoRoot "target\powerpc-unknown-netbsd\debug\p2piiu"
+    $OutSubdir = if ($Release) { "release" } else { "debug" }
+    $OutBin = Join-Path $RepoRoot "target\powerpc-unknown-netbsd\$OutSubdir\p2piiu"
     if (Test-Path $OutBin) {
         $Info = Get-Item $OutBin
         Write-Host ""
-        Write-Host "[OK] Built Wii U NetBSD binary:" -ForegroundColor Green
+        Write-Host "[OK] Built Wii U NetBSD $NetBsdVersion-compatible binary ($ProfileLabel):" -ForegroundColor Green
         Write-Host "     Path: $($Info.FullName)"
         Write-Host "     Size: $([math]::Round($Info.Length / 1MB, 2)) MB ($($Info.Length) bytes)"
     }

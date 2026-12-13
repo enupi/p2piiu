@@ -218,7 +218,7 @@ punch_packets = 5
 - **ホスト**: Windows (`x86_64-pc-windows-msvc`) + MSYS2 CLANG64 (`clang` 23.1.7 + `ld.lld` + `llvm-ar`, `ppc32` バックエンド有効)
 - **Rust ツールチェーン**: `nightly` + `rust-src` コンポーネント
 - **ターゲット**: `powerpc-unknown-netbsd` (`-Z build-std=std,panic_abort`)
-- **Sysroot**: NetBSD 11.1 `evbppc` (`base.tgz` + `comp.tgz` の `/lib`, `/usr/lib`, `/usr/include` を `.sysroot/netbsd-11.1-evbppc` へ展開、Windows 上で権限不要な実ファイル展開でシンボリックリンク解決)
+- **Sysroot**: NetBSD 10.0 `evbppc`（デフォルト、NetBSD 10.x / 11.x の両方で後方互換動作。`-Version` で 10.2 / 11.1 等も選択可能）。`base.tgz` + `comp.tgz` の `/lib`, `/usr/lib`, `/usr/include` を `.sysroot/netbsd-<ver>-evbppc` へ展開（Windows 上で権限不要な実ファイル展開でシンボリックリンク解決）
 - **リンク設定**: `-C panic=abort -C relocation-model=static` + `clang --target=powerpc-unknown-netbsd --sysroot=<sysroot> -fuse-ld=lld -Wl,-m -Wl,elf32ppc -Wl,-rpath-link=<sysroot>/lib`
   - NetBSD `crt0.o` の `_SDA_BASE_` リロケーションと `ld.lld` の互換性を確保するため非 PIE (`relocation-model=static`) を使用
   - 動的リンク依存は NetBSD ベースシステムの `libc.so.12`, `libpthread.so.1`, `libgcc_s.so.1` のみ
